@@ -1,23 +1,29 @@
 name: Build and pack for github release and nuget
 
 on:
-  push:
+  workflow_dispatch: # For testing. Gjør manuell testing mulig
+  push:  
     branches: [ "public-github" ]
 
 jobs:
   build-and-publish:
     runs-on: ubuntu-latest
 
+    # OIDC-permissions
+    permissions:
+      id-token: write
+      contents: write
+      
     steps:
     # Checkout the code
     - name: Checkout code
-      uses: actions/checkout@v3
+      uses: actions/checkout@v7
 
     # Setup .NET
     - name: Setup .NET
-      uses: actions/setup-dotnet@v3
+      uses: actions/setup-dotnet@v6
       with:
-        dotnet-version: '8.0.x' # Specify the .NET version
+        dotnet-version: '10.0.x'
 
     # Restore dependencies
     - name: Restore dependencies
@@ -41,24 +47,27 @@ jobs:
         echo "Version: $VERSION"
         echo "VERSION=$VERSION" >> $GITHUB_ENV
 
-   # Pack the NuGet Package
+    # Pack the NuGet Package
     - name: Create NuGet Package
       run: dotnet pack src/Fhi.Slash.Public.SlashMessenger/Fhi.Slash.Public.SlashMessenger.csproj --configuration Release -p:Version=${{ env.VERSION }}
 
-  # Create a GitHub Release
+    # Create a GitHub Release
     - name: Create GitHub Release
-      uses: ncipollo/release-action@v1
-      with:
-        artifacts: |
-          src/Fhi.Slash.Public.SlashMessenger/bin/Release/Fhi.Slash.Public.SlashMessenger.${{ env.VERSION }}.nupkg
-        token: ${{ secrets.GITHUB_TOKEN }}
-        tag: v${{ env.VERSION }}
-        name: Release v${{ env.VERSION }}
-        body: |
-          Release of version v${{ env.VERSION }}.
-          - Automatically packaged and built from the latest source.
-
-    # Upload NuGet Package to NuGet.org
-    - name: Publish NuGet Package 
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        VERSION: ${{ env.VERSION }}
       run: |
-        dotnet nuget push src/Fhi.Slash.Public.SlashMessenger/bin/Release/Fhi.Slash.Public.SlashMessenger.${{ env.VERSION }}.nupkg --api-key ${{ secrets.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json
+        gh release create "v${VERSION}" \
+          "src/Fhi.Slash.Public.SlashMessenger/bin/Release/Fhi.Slash.Public.SlashMessenger.${VERSION}.nupkg" \
+          --title "Release v${VERSION}" \
+          --notes "Release of version v${VERSION}. - Automatically packaged and built from the latest source." \
+          --target "$GITHUB_SHA"        
+
+    # Upload NuGet Package to NuGet.org        
+    - name: Publish NuGet Package
+      env:
+        ACTIONS_STEP_DEBUG: true  # For testing. Aktiverer utvidet logging
+      run: |
+        dotnet nuget push src/Fhi.Slash.Public.SlashMessenger/bin/Release/Fhi.Slash.Public.SlashMessenger.${{ env.VERSION }}.nupkg --source https://api.nuget.org/v3/index.json \
+        --skip-duplicate
+        
