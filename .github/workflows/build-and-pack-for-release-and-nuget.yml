@@ -6,14 +6,14 @@ on:
     branches: [ "public-github" ]
 
 jobs:
-  build-and-publish:
+  build-and-publish:    
     runs-on: ubuntu-latest
 
     # OIDC-permissions
     permissions:
       id-token: write
       contents: write
-      
+
     steps:
     # Checkout the code
     - name: Checkout code
@@ -63,11 +63,20 @@ jobs:
           --notes "Release of version v${VERSION}. - Automatically packaged and built from the latest source." \
           --target "$GITHUB_SHA"        
 
+    # Authenticate using NuGet Trusted Publishing (OIDC)
+    - name: NuGet Login
+      uses: NuGet/login@v1
+      id: login
+      with:
+        user: FhiDev
+
     # Upload NuGet Package to NuGet.org        
     - name: Publish NuGet Package
       env:
         ACTIONS_STEP_DEBUG: true  # For testing. Aktiverer utvidet logging
       run: |
-        dotnet nuget push src/Fhi.Slash.Public.SlashMessenger/bin/Release/Fhi.Slash.Public.SlashMessenger.${{ env.VERSION }}.nupkg --source https://api.nuget.org/v3/index.json \
+        dotnet nuget push src/Fhi.Slash.Public.SlashMessenger/bin/Release/Fhi.Slash.Public.SlashMessenger.${{ env.VERSION }}.nupkg \
+        --api-key ${{ steps.login.outputs.NUGET_API_KEY }} \
+        --source https://api.nuget.org/v3/index.json \        
         --skip-duplicate
         
